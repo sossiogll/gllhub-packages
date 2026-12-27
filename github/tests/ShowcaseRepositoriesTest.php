@@ -162,6 +162,16 @@ final class ShowcaseRepositoriesTest extends TestCase
         $this->assertSame(['Showcase file refused'], $logger->messages);
     }
 
+    public function test_a_translation_cannot_write_the_images_that_come_from_its_text(): void
+    {
+        $written = "---\nclaim: Altro.\nimages: [docs/sketch.png]\n---\n";
+
+        [$english, $italian] = $this->pull($this->github(showcase: $this->fixture('showcase.md'), translation: $written));
+
+        $this->assertNull($english->refusal);
+        $this->assertSame('these come from GitHub and cannot be written in the file: images', $italian->refusal);
+    }
+
     public function test_a_widget_is_named_and_gllhub_does_not_read_the_name(): void
     {
         [$entry] = $this->pull($this->github(showcase: "---\nclaim: x\ndemo: widget\ndemo_widget: any-name\n---\n"));

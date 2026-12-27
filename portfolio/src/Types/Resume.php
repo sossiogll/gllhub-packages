@@ -76,7 +76,7 @@ final class Resume implements ContentType
                     ]),
                 ]),
                 self::keywordGroups('interests', 'Interests', translatable: true),
-                new Field('pdf', 'PDF', FieldType::Media),
+                new Field('pdf', 'PDF', FieldType::Media, translatable: true),
             ],
         );
     }
