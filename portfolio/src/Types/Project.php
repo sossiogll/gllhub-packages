@@ -105,7 +105,7 @@ final class Project implements ContentType
                         new Field('labels', 'Labels', FieldType::String, multiple: true),
                     ]),
                 ]),
-                new Field('images', 'Images in the text', FieldType::Media, multiple: true),
+                new Field('images', 'Images in the text', FieldType::Media, translatable: true, multiple: true),
                 ...CuratedFields::listing(),
             ],
         );
