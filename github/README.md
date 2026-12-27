@@ -15,23 +15,40 @@ Brings an account's showcase repositories into gllHub as `project` entries (defi
 - Lists the account's **public** repositories, forks included, and keeps those with the `showcase` topic. The listing
   is complete, so a repository that loses the topic or goes private leaves the site.
 - Reads the version of the **latest release**, or the default branch for a repository without releases. A showcase
-  file added after the latest release is read from the next one.
+  added after the latest release is read from the next one.
 - Runs every six hours by default, and at once when the webhook names a repository.
 
-### `.github/showcase.md`
+### `.github/showcase/`
+
+```
+.github/showcase/
+  settings.yml        the language of the original, and what every language shares
+  showcase.en.md      what English says
+  showcase.it.md      what Italian says
+  cover.png
+```
+
+`settings.yml`:
+
+```yaml
+language: en              # required: the original, which the other languages translate
+color: "#D4FF3A"
+cover: .github/showcase/cover.png
+since: 2022
+demo: video               # widget | video | image
+demo_media: docs/demo.mp4 # for video and image
+# demo_widget: playground # for widget: the name of a widget of the site, which gllHub does not read
+milestone: v1.0
+related: [Another project]
+```
+
+`showcase.<language>.md`:
 
 ```markdown
 ---
 title: my-project
 claim: One line that says why it exists.
 summary: One line that says what it is.
-color: "#D4FF3A"
-cover: ./docs/cover.png
-since: 2022
-demo: video               # widget | video | image
-demo_media: ./docs/demo.mp4   # for video and image
-# demo_widget: playground     # for widget: the name of a widget of the site, which gllHub does not read
-milestone: v1.0
 features:
   - title: It does this
     text: In this way.
@@ -39,32 +56,35 @@ features:
 decisions:
   - what: A choice
     why: The reason.
-related: [Another project]
 ---
 
 The free text: why it was made.
 ```
 
+- **The languages are the files.** One is enough: the others can be written in gllHub. What a translation leaves out
+  comes from the original.
+- Each file holds only the keys shown above for it, and any other makes it refused. The curated fields are gllHub's, and
+  what comes from GitHub (`stars`, `releases`, `docs`…) is not written by hand.
 - `title` and `summary` are optional: without them, the repository's name and description.
-- The other keys are the fields of the `project` type. Curated fields (`featured`, `position`, `card_claim`) and what
-  comes from GitHub (`repository`, `languages`, `stars`, `version`, `readme`, `releases`, `milestones`, `docs`,
-  `discussions`, `boards`, `images`) cannot be written in the file.
 - `milestone` must name a milestone of the repository.
 - `demo: widget` needs `demo_widget`.
 - `related` names projects by title or by slug. A name counts once it is in slug form, so `b5srl.eu` finds a project
   with that title, whose slug is `b5srleu`, and `b5srl-eu` does not.
 - The body is kept as it is, HTML comments included: a frontend may give them a meaning.
-- `.github/showcase.it.md` is the Italian version: what it says wins, what it leaves out comes from the main file. It
-  says only what can be translated (`title`, `summary`, `claim`, `features`, `decisions`, the body), and any other key
-  makes it refused. It is read only when the main file exists.
 
-**A file that cannot be accepted changes nothing.** The source sends the project as refused, with the reason, which
+Not under `docs/`, because every Markdown file there becomes a page of the project's documentation.
+
+**From `.github/showcase.md`.** That file and `.github/showcase.it.md` are no longer read. A repository gets the folder,
+and a release if it has releases, before this version of the package is installed: until then it would be read as one
+without a showcase.
+
+**A file that cannot be accepted changes nothing.** The source sends that language as refused, with the reason, which
 reaches the admin as the source's `last_error` while the old content stays. It also logs the reason as
-`Showcase file refused`.
+`Showcase file refused`. Settings, or an original, that cannot be read refuse every language.
 
-### Without the file
+### Without the folder
 
-The title is the repository's name, the summary and claim its description, the body the README's first paragraph and
+The language is English, which can be corrected in gllHub. The title is the repository's name, the summary and claim its description, the body the README's first paragraph and
 the cover the README's first image that is not a badge. Without a description, the claim is that first paragraph. A
 repository with neither has no claim: the core refuses it and reports it.
 
@@ -99,7 +119,9 @@ boards refresh with the periodic sync.
 The signature in `X-Hub-Signature-256` is checked, and without a configured secret nothing is accepted. A push to a
 branch other than the default one is ignored.
 
+An event refreshes the whole source, since only the folder knows which languages a project has now. gllHub joins the
+events that arrive while a refresh is waiting.
+
 ## Not yet
 
 - Setting the repository's Website field: the contract has no way for a source to write back.
-- Listing a language other than Italian: `ShowcaseRepositories::TRANSLATIONS` holds the list.

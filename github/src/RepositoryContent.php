@@ -16,6 +16,7 @@ final readonly class RepositoryContent
      * @param list<array<mixed>> $milestones
      * @param list<array<mixed>> $milestoneItems the issues and pull requests that have a milestone
      * @param array<string, string> $docs the Markdown files of docs/, by path
+     * @param list<string> $files the paths of every file
      */
     public function __construct(
         public Repository $repository,
@@ -28,6 +29,7 @@ final readonly class RepositoryContent
         public array $milestoneItems = [],
         public array $docs = [],
         public RepositoryGraph $graph = new RepositoryGraph(),
+        public array $files = [],
     ) {
     }
 
@@ -36,6 +38,7 @@ final readonly class RepositoryContent
         $tag = $api->latestReleaseTag($repository);
         $ref = $tag ?? $repository->defaultBranch;
         $milestones = $api->milestones($repository);
+        $files = $api->files($repository, $ref);
 
         return new self(
             repository: $repository,
@@ -46,8 +49,9 @@ final readonly class RepositoryContent
             milestones: $milestones,
             readme: $api->readme($repository, $ref),
             milestoneItems: $milestones === [] ? [] : $api->milestoneItems($repository),
-            docs: $api->docs($repository, $ref),
+            docs: $api->docs($repository, $ref, $files),
             graph: RepositoryGraph::read($api, $repository),
+            files: $files,
         );
     }
 

@@ -52,9 +52,8 @@ final class RepositoryWebhook implements WebhookReceiver
         }
 
         $payload = $webhook->json();
-        $id = $payload['repository']['id'] ?? null;
         $owner = $payload['repository']['owner']['login'] ?? null;
-        if (! is_int($id) || ! is_string($owner)) {
+        if (! is_string($owner)) {
             return [];
         }
         if ($webhook->header('x-github-event') === 'push' && ! self::isDefaultBranch($payload)) {
@@ -66,13 +65,8 @@ final class RepositoryWebhook implements WebhookReceiver
             return [];
         }
 
-        $languages = [ProjectEntry::BASE_LANGUAGE, ...ShowcaseRepositories::TRANSLATIONS];
-
-        return [new SyncRequest(
-            ShowcaseRepositories::KEY,
-            [ShowcaseRepositories::ACCOUNT => $owner],
-            array_map(static fn (string $language): string => ProjectEntry::externalId($id, $language), $languages),
-        )];
+        // The whole source, not one project: only the repository's folder knows which languages there are now.
+        return [new SyncRequest(ShowcaseRepositories::KEY, [ShowcaseRepositories::ACCOUNT => $owner])];
     }
 
     /** @param array<mixed> $payload */

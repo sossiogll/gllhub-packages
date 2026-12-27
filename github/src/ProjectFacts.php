@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Gll\Hub\Github;
 
-/** The fields of a project that come from GitHub, whatever its showcase file says. */
+/** The fields of a project that come from GitHub, whatever its showcase says. */
 final class ProjectFacts
 {
-    /** They cannot be written in a showcase file. "images" is filled as media, not as a value. */
+    /** They cannot be written in a showcase. "images" is filled as media, not as a value. */
     public const KEYS = ['repository', 'languages', 'stars', 'version', 'readme', 'releases', 'milestones', 'docs', 'discussions', 'boards', 'images'];
 
     /** @return array{0: array<string, mixed>, 1: list<string>} the values, and the relative images found in their text */

@@ -26,6 +26,7 @@ final class Article implements ContentType
                 new Field('cover', 'Cover', FieldType::Media),
                 new Field('tags', 'Tags', FieldType::String, multiple: true),
                 new Field('project', 'About the project', FieldType::Reference, curated: true, references: [Project::KEY]),
+                new Field('mentions', 'Projects it mentions', FieldType::Reference, curated: true, multiple: true, references: [Project::KEY], help: 'Besides the one it is about.'),
                 ...CuratedFields::listing(),
             ],
         );
