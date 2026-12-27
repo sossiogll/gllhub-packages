@@ -47,13 +47,6 @@ final readonly class GithubApi
         }
     }
 
-    public function repository(int $id): ?Repository
-    {
-        $response = $this->get("/repositories/{$id}", self::JSON);
-
-        return $response->status === 404 ? null : Repository::from($this->decoded($response));
-    }
-
     /** @return list<string> from the most used down, as GitHub orders them */
     public function languages(Repository $repository): array
     {
@@ -91,15 +84,22 @@ final readonly class GithubApi
         return $this->all("/repos/{$repository->fullName()}/issues?state=all&milestone=*");
     }
 
-    public function file(Repository $repository, string $path, string $ref): ?string
+    private function file(Repository $repository, string $path, string $ref): ?string
     {
         $encoded = implode('/', array_map(rawurlencode(...), explode('/', $path)));
 
         return $this->text("/repos/{$repository->fullName()}/contents/{$encoded}?ref=" . rawurlencode($ref));
     }
 
-    /** @return array<string, string> the Markdown files of docs/, by path */
-    public function docs(Repository $repository, string $ref): array
+    /** A file the tree has: not finding it is GitHub contradicting itself, not the file being gone. */
+    public function listedFile(Repository $repository, string $path, string $ref): string
+    {
+        return $this->file($repository, $path, $ref)
+            ?? throw new Unavailable("{$path} of {$repository->fullName()} was listed and then not found.");
+    }
+
+    /** @return list<string> the paths of every file, at that version */
+    public function files(Repository $repository, string $ref): array
     {
         $response = $this->get("/repos/{$repository->fullName()}/git/trees/" . rawurlencode($ref) . '?recursive=1', self::JSON);
         // 409 is GitHub's answer for a repository with no commits yet.
@@ -114,19 +114,28 @@ final readonly class GithubApi
 
         $paths = [];
         foreach ((array) ($tree['tree'] ?? []) as $node) {
-            $path = (string) ($node['path'] ?? '');
-            if (($node['type'] ?? null) === 'blob' && preg_match('~^docs/.+\.md$~i', $path) === 1) {
-                $paths[] = $path;
+            if (($node['type'] ?? null) === 'blob') {
+                $paths[] = (string) ($node['path'] ?? '');
             }
         }
+
+        return $paths;
+    }
+
+    /**
+     * @param list<string> $files the paths of the repository
+     * @return array<string, string> the Markdown files of docs/, by path
+     */
+    public function docs(Repository $repository, string $ref, array $files): array
+    {
+        $paths = preg_grep('~^docs/.+\.md$~i', $files);
         if (count($paths) > self::MAX_DOCS) {
             throw new Unavailable("docs/ of {$repository->fullName()} has more than " . self::MAX_DOCS . ' Markdown files; stopped rather than read part of them.');
         }
 
         $docs = [];
         foreach ($paths as $path) {
-            $docs[$path] = $this->file($repository, $path, $ref)
-                ?? throw new Unavailable("{$path} of {$repository->fullName()} was listed and then not found.");
+            $docs[$path] = $this->listedFile($repository, $path, $ref);
         }
 
         return $docs;

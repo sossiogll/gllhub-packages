@@ -54,14 +54,14 @@ final class RepositoryWebhookTest extends TestCase
     }
 
     #[DataProvider('events')]
-    public function test_an_event_names_the_repository_and_its_translations(string $event): void
+    public function test_an_event_asks_for_the_source_of_that_account_whole(string $event): void
     {
         [$request, $more] = $this->handle($event, $this->payload()) + [1 => null];
 
         $this->assertNull($more);
         $this->assertSame('repositories', $request->source);
         $this->assertSame(['account' => 'example'], $request->instance);
-        $this->assertSame(['101', '101:it'], $request->externalIds);
+        $this->assertSame([], $request->externalIds);
     }
 
     public function test_a_push_to_the_default_branch_counts(): void
@@ -93,7 +93,7 @@ final class RepositoryWebhookTest extends TestCase
     public function test_a_payload_without_its_repository_asks_for_nothing(): void
     {
         $this->assertSame([], $this->handle('release', []));
-        $this->assertSame([], $this->handle('release', ['repository' => ['id' => 'x', 'owner' => ['login' => 'example']]]));
+        $this->assertSame([], $this->handle('release', ['repository' => ['id' => 101, 'owner' => null]]));
     }
 
     /** @return array<string, mixed> */

@@ -1,0 +1,8 @@
+language: en
+color: "#123ABC"
+cover: ./docs/cover.png
+since: 2022
+demo: video
+demo_media: docs/demo.mp4
+milestone: v1.0
+related: [Other Project, example.org]

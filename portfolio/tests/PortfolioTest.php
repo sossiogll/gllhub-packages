@@ -8,6 +8,7 @@ use Gll\Hub\Contracts\Content\Field;
 use Gll\Hub\Contracts\Content\FieldType;
 use Gll\Hub\Contracts\Testing\Conformance;
 use Gll\Hub\Portfolio\PortfolioPackage;
+use Gll\Hub\Portfolio\Types\Article;
 use Gll\Hub\Portfolio\Types\Project;
 use Gll\Hub\Portfolio\Types\Resume;
 use PHPUnit\Framework\TestCase;
@@ -35,5 +36,15 @@ final class PortfolioTest extends TestCase
             'project.images' => true,
             'resume.pdf' => true,
         ], $byLanguage);
+    }
+
+    public function test_an_article_is_about_one_project_and_may_mention_others(): void
+    {
+        $article = Article::definition();
+
+        foreach (['project' => false, 'mentions' => true] as $key => $multiple) {
+            $field = $article->field($key);
+            $this->assertSame([true, $multiple, [Project::KEY]], [$field?->curated, $field?->multiple, $field?->references], $key);
+        }
     }
 }

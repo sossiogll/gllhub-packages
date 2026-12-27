@@ -10,36 +10,34 @@ use Gll\Hub\Contracts\Source\RemoteMedia;
 use Gll\Hub\Contracts\Support\Fingerprint;
 use Gll\Hub\Portfolio\Types\Project;
 
-/** Builds project entries from a repository and, when it has one, its showcase file. */
+/** Builds project entries from a repository and, when it has one, its showcase. */
 final class ProjectEntry
 {
-    public const BASE_LANGUAGE = 'en';
+    /** A repository without a showcase does not say its language; a person can correct it in gllHub. */
+    private const README_LANGUAGE = 'en';
 
     private const CLAIM_LENGTH = 160;
     private const CORE_OR_MEDIA_KEYS = ['title', 'summary', 'cover', 'demo_media', 'related'];
 
-    public static function externalId(int $repositoryId, string $language): string
+    /** @param string|null $translation the language, or null for the original */
+    private static function externalId(int $repositoryId, ?string $translation): string
     {
-        return $language === self::BASE_LANGUAGE ? (string) $repositoryId : "{$repositoryId}:{$language}";
+        return $translation === null ? (string) $repositoryId : "{$repositoryId}:{$translation}";
     }
 
-    public static function fromShowcase(RepositoryContent $content, ShowcaseFile $file, string $language): ExternalEntry
+    public static function fromShowcase(RepositoryContent $content, ShowcaseSettings $settings, ShowcaseText $text, ?string $translation): ExternalEntry
     {
-        $front = $file->front;
-
-        $facts = array_intersect(array_keys($front), ProjectFacts::KEYS);
-        if ($facts !== []) {
-            throw new InvalidShowcase('these come from GitHub and cannot be written in the file: ' . implode(', ', $facts));
-        }
+        $front = [...$settings->values, ...$text->values];
         if (isset($front['milestone']) && ! $content->hasMilestone($front['milestone'])) {
             throw new InvalidShowcase("the repository has no milestone named \"{$front['milestone']}\"");
         }
 
-        [$body, $images] = MarkdownImages::absolute($file->body, $content->links());
+        [$body, $images] = MarkdownImages::absolute($text->body, $content->links());
 
         return self::entry(
             content: $content,
-            language: $language,
+            language: $translation ?? $settings->language,
+            translation: $translation,
             title: $front['title'] ?? $content->repository->name,
             summary: $front['summary'] ?? $content->repository->description,
             body: $body === '' ? null : $body,
@@ -52,7 +50,7 @@ final class ProjectEntry
         );
     }
 
-    /** No showcase file: the repository's description, the README's first paragraph and first image. */
+    /** No showcase: the repository's description, the README's first paragraph and first image. */
     public static function fromReadme(RepositoryContent $content): ExternalEntry
     {
         $readme = $content->readme ?? '';
@@ -64,7 +62,8 @@ final class ProjectEntry
 
         return self::entry(
             content: $content,
-            language: self::BASE_LANGUAGE,
+            language: self::README_LANGUAGE,
+            translation: null,
             title: $content->repository->name,
             summary: $description,
             body: $paragraph,
@@ -78,13 +77,12 @@ final class ProjectEntry
      * An entry its source refuses, with the reason. The core reports the reason and
      * keeps what it already has, while leaving it out would read as the project being gone.
      */
-    public static function refused(Repository $repository, string $language, string $reason): ExternalEntry
+    public static function refused(Repository $repository, ?string $translation, string $reason): ExternalEntry
     {
         return new ExternalEntry(
-            externalId: self::externalId($repository->id, $language),
+            externalId: self::externalId($repository->id, $translation),
             type: Project::KEY,
             title: '',
-            language: $language,
             refusal: $reason,
         );
     }
@@ -94,7 +92,7 @@ final class ProjectEntry
      * @param list<RemoteMedia> $media
      * @param list<ExternalRef> $references
      */
-    private static function entry(RepositoryContent $content, string $language, string $title, ?string $summary, ?string $body, array $fields, array $media, array $references): ExternalEntry
+    private static function entry(RepositoryContent $content, string $language, ?string $translation, string $title, ?string $summary, ?string $body, array $fields, array $media, array $references): ExternalEntry
     {
         $repository = $content->repository;
         [$facts, $factImages] = ProjectFacts::of($content);
@@ -102,7 +100,7 @@ final class ProjectEntry
         $media = [...$media, ...self::images($factImages)];
 
         return new ExternalEntry(
-            externalId: self::externalId($repository->id, $language),
+            externalId: self::externalId($repository->id, $translation),
             type: Project::KEY,
             title: $title,
             summary: $summary,
@@ -124,6 +122,7 @@ final class ProjectEntry
                 implode("\n", array_map(static fn (RemoteMedia $m): string => "{$m->field} {$m->url}", $media)),
                 implode("\n", array_map(static fn (ExternalRef $r): string => (string) $r->slug, $references)),
             ),
+            original: $translation === null,
         );
     }
 

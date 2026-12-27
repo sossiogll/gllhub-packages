@@ -38,7 +38,7 @@ final class ShowcaseRepositoriesTest extends TestCase
 
     public function test_entries_conform_to_the_project_type(): void
     {
-        $withFile = $this->pull($this->github(showcase: $this->fixture('showcase.md'), translation: $this->fixture('showcase.it.md')));
+        $withFile = $this->pull($this->github(showcase: self::showcase(['showcase.it.md'])));
         $withoutFile = $this->pull($this->github());
 
         Conformance::checkEntries(ShowcaseRepositories::definition(), [Project::definition()], [...$withFile, ...$withoutFile]);
@@ -47,13 +47,14 @@ final class ShowcaseRepositoriesTest extends TestCase
 
     public function test_the_file_gives_the_page_and_github_the_facts(): void
     {
-        [$entry] = $this->pull($this->github(showcase: $this->fixture('showcase.md')));
+        [$entry] = $this->pull($this->github(showcase: self::showcase()));
 
         $this->assertSame('101', $entry->externalId);
         $this->assertSame('project', $entry->type);
         $this->assertSame('pointer', $entry->title);
         $this->assertSame('A pointer that changes shape.', $entry->summary);
         $this->assertSame('en', $entry->language);
+        $this->assertTrue($entry->original);
         $this->assertSame('github:101', $entry->translationKey);
         $this->assertStringContainsString('The arrow has not changed', (string) $entry->body);
         $this->assertSame('A pointer that knows what it points at.', $entry->fields['claim']);
@@ -70,7 +71,7 @@ final class ShowcaseRepositoriesTest extends TestCase
 
     public function test_core_and_media_keys_do_not_stay_among_the_fields(): void
     {
-        [$entry] = $this->pull($this->github(showcase: $this->fixture('showcase.md')));
+        [$entry] = $this->pull($this->github(showcase: self::showcase()));
 
         foreach (['title', 'summary', 'cover', 'demo_media', 'related'] as $key) {
             $this->assertArrayNotHasKey($key, $entry->fields);
@@ -79,7 +80,7 @@ final class ShowcaseRepositoriesTest extends TestCase
 
     public function test_releases_leave_out_drafts_and_milestones_keep_their_progress(): void
     {
-        [$entry] = $this->pull($this->github(showcase: $this->fixture('showcase.md')));
+        [$entry] = $this->pull($this->github(showcase: self::showcase()));
 
         $this->assertSame(['v1.2', 'v1.2-rc'], array_column($entry->fields['releases'], 'tag'));
         $this->assertTrue($entry->fields['releases'][1]['prerelease']);
@@ -97,21 +98,21 @@ final class ShowcaseRepositoriesTest extends TestCase
 
     public function test_it_reads_the_latest_release_and_the_default_branch_without_one(): void
     {
-        $http = $this->github(showcase: $this->fixture('showcase.md'));
+        $http = $this->github(showcase: self::showcase());
         [$released] = $this->pull($http);
         $this->assertSame(self::RAW . '/v1.2/docs/cover.png', $released->media[0]->url);
-        $this->assertContains(self::REPO . '/contents/.github/showcase.md?ref=v1.2', array_column($http->sent, 'url'));
+        $this->assertContains(self::REPO . '/contents/.github/showcase/settings.yml?ref=v1.2', array_column($http->sent, 'url'));
 
-        $http = $this->github(showcase: $this->fixture('showcase.md'), latest: null);
+        $http = $this->github(showcase: self::showcase(), latest: null);
         [$unreleased] = $this->pull($http);
         $this->assertSame(self::RAW . '/trunk/docs/cover.png', $unreleased->media[0]->url);
         $this->assertArrayNotHasKey('version', $unreleased->fields);
-        $this->assertContains(self::REPO . '/contents/.github/showcase.md?ref=trunk', array_column($http->sent, 'url'));
+        $this->assertContains(self::REPO . '/contents/.github/showcase/showcase.en.md?ref=trunk', array_column($http->sent, 'url'));
     }
 
     public function test_relative_images_are_copied_and_the_text_points_at_them(): void
     {
-        [$entry] = $this->pull($this->github(showcase: $this->fixture('showcase.md'), readme: $this->fixture('README.md')));
+        [$entry] = $this->pull($this->github(showcase: self::showcase(), readme: self::fixture('README.md')));
 
         $this->assertStringContainsString('![a sketch](' . self::RAW . '/v1.2/docs/sketch.png)', (string) $entry->body);
         $this->assertStringContainsString('src="' . self::RAW . '/v1.2/docs/other.png"', $entry->fields['readme']);
@@ -129,7 +130,7 @@ final class ShowcaseRepositoriesTest extends TestCase
 
     public function test_related_names_become_references_by_type_and_name(): void
     {
-        [$entry] = $this->pull($this->github(showcase: $this->fixture('showcase.md')));
+        [$entry] = $this->pull($this->github(showcase: self::showcase()));
 
         $this->assertSame(['Other Project', 'example.org'], array_map(static fn ($r) => $r->slug, $entry->references));
         $this->assertSame('project', $entry->references[0]->type);
@@ -138,11 +139,14 @@ final class ShowcaseRepositoriesTest extends TestCase
 
     public function test_a_translation_keeps_what_it_leaves_out(): void
     {
-        [$english, $italian] = $this->pull($this->github(showcase: $this->fixture('showcase.md'), translation: $this->fixture('showcase.it.md')));
+        [$english, $italian] = $this->pull($this->github(showcase: self::showcase(['showcase.it.md'])));
 
         $this->assertSame('101:it', $italian->externalId);
         $this->assertSame('it', $italian->language);
+        $this->assertSame([true, false], [$english->original, $italian->original]);
         $this->assertSame($english->translationKey, $italian->translationKey);
+        $this->assertSame($english->fields['color'], $italian->fields['color']);
+        $this->assertEquals($english->references, $italian->references);
         $this->assertSame('Un puntatore che sa cosa indica.', $italian->fields['claim']);
         $this->assertSame('Cambia forma', $italian->fields['features'][0]['title']);
         $this->assertSame('Perché esiste.', $italian->body);
@@ -155,10 +159,10 @@ final class ShowcaseRepositoriesTest extends TestCase
         $changed = "---\nclaim: Altro.\ncolor: \"#000000\"\nsince: 1999\n---\n";
         $logger = $this->logger();
 
-        [$english, $italian] = $this->pull($this->github(showcase: $this->fixture('showcase.md'), translation: $changed), logger: $logger);
+        [$english, $italian] = $this->pull($this->github(showcase: self::showcase(['showcase.it.md' => $changed])), logger: $logger);
 
         $this->assertSame([], $this->violations($english));
-        $this->assertNotNull($italian->refusal);
+        $this->assertSame('showcase.it.md cannot hold: color, since', $italian->refusal);
         $this->assertSame(['Showcase file refused'], $logger->messages);
     }
 
@@ -166,15 +170,15 @@ final class ShowcaseRepositoriesTest extends TestCase
     {
         $written = "---\nclaim: Altro.\nimages: [docs/sketch.png]\n---\n";
 
-        [$english, $italian] = $this->pull($this->github(showcase: $this->fixture('showcase.md'), translation: $written));
+        [$english, $italian] = $this->pull($this->github(showcase: self::showcase(['showcase.it.md' => $written])));
 
         $this->assertNull($english->refusal);
-        $this->assertSame('these come from GitHub and cannot be written in the file: images', $italian->refusal);
+        $this->assertSame('showcase.it.md cannot hold: images', $italian->refusal);
     }
 
     public function test_a_widget_is_named_and_gllhub_does_not_read_the_name(): void
     {
-        [$entry] = $this->pull($this->github(showcase: "---\nclaim: x\ndemo: widget\ndemo_widget: any-name\n---\n"));
+        [$entry] = $this->pull($this->github(showcase: self::showcase(['settings.yml' => "language: en\ndemo: widget\ndemo_widget: any-name\n"])));
 
         $this->assertSame([], $this->violations($entry));
         $this->assertSame('widget', $entry->fields['demo']);
@@ -186,20 +190,75 @@ final class ShowcaseRepositoriesTest extends TestCase
         $main = "---\nclaim: x\n---\nText.\n\n<!-- gll:demo -->\n\n<!-- gll:widget nome -->\n";
         $translation = "---\nclaim: y\n---\nTesto.\n\n<!-- gll:demo -->\n";
 
-        [$english, $italian] = $this->pull($this->github(showcase: $main, translation: $translation));
+        [$english, $italian] = $this->pull($this->github(showcase: self::showcase(['showcase.en.md' => $main, 'showcase.it.md' => $translation])));
 
         $this->assertSame("Text.\n\n<!-- gll:demo -->\n\n<!-- gll:widget nome -->", $english->body);
         $this->assertSame("Testo.\n\n<!-- gll:demo -->", $italian->body);
     }
 
-    public function test_a_translation_without_the_main_file_is_not_read(): void
+    public function test_the_settings_say_which_language_is_the_original(): void
     {
-        $this->assertSame(['101'], array_column($this->pull($this->github(translation: $this->fixture('showcase.it.md'))), 'externalId'));
+        [$original, $english] = $this->pull($this->github(showcase: self::showcase([
+            'settings.yml' => 'language: it',
+            'showcase.it.md' => "---\nclaim: Prima.\nsummary: Riassunto.\n---\nTesto.",
+            'showcase.en.md' => "---\nclaim: Second.\n---\n",
+        ])));
+
+        $this->assertSame(['101', 'it', true, 'Prima.'], [$original->externalId, $original->language, $original->original, $original->fields['claim']]);
+        $this->assertSame(['101:en', 'en', false, 'Second.'], [$english->externalId, $english->language, $english->original, $english->fields['claim']]);
+        $this->assertSame(['Riassunto.', 'Testo.'], [$english->summary, $english->body]);
+    }
+
+    public function test_the_languages_are_the_files_of_the_folder(): void
+    {
+        $text = "---\nclaim: x\n---\n";
+
+        $entries = $this->pull($this->github(showcase: self::showcase(['showcase.pt-BR.md' => $text, 'showcase.de.md' => $text, 'cover.png' => 'x', 'notes.md' => 'x'])));
+
+        $this->assertEqualsCanonicalizing(['en', 'pt-BR', 'de'], array_map(static fn (ExternalEntry $e): string => $e->language, $entries));
+        Conformance::checkEntries(ShowcaseRepositories::definition(), [Project::definition()], $entries);
+    }
+
+    public function test_a_file_named_after_no_language_is_refused_and_the_others_stay(): void
+    {
+        [$english, $wrong] = $this->pull($this->github(showcase: self::showcase(['showcase.italian.md' => "---\nclaim: x\n---\n"])));
+
+        $this->assertNull($english->refusal);
+        $this->assertSame('showcase.italian.md: "italian" is not a language such as "en" or "pt-BR"', $wrong->refusal);
+    }
+
+    /** @return array<string, array{array<string, string|null>, string}> */
+    public static function foldersWithoutAnOriginal(): array
+    {
+        return [
+            'no settings' => [['settings.yml' => null], 'settings.yml is missing'],
+            'settings without the language' => [['settings.yml' => 'since: 2022'], 'settings.yml does not say the "language" of the original'],
+            'no text in that language' => [['showcase.en.md' => null], 'showcase.en.md is missing'],
+        ];
+    }
+
+    /** @param array<string, string|null> $change */
+    #[DataProvider('foldersWithoutAnOriginal')]
+    public function test_a_folder_without_its_original_refuses_every_language_and_none_looks_gone(array $change, string $reason): void
+    {
+        $entries = $this->pull($this->github(showcase: self::showcase(['showcase.it.md', ...$change])));
+
+        $this->assertSame([], array_diff(['101', '101:it'], array_column($entries, 'externalId')));
+        $this->assertSame([$reason], array_values(array_unique(array_column($entries, 'refusal'))));
+    }
+
+    public function test_the_single_file_of_before_is_not_read(): void
+    {
+        $http = $this->github(readme: self::fixture('README.md'), files: ['.github/showcase.md', '.github/showcase.it.md']);
+
+        [$entry] = $this->pull($http);
+
+        $this->assertSame('A small library that moves a pointer around.', $entry->body);
     }
 
     public function test_without_the_file_the_page_comes_from_the_repository_and_its_readme(): void
     {
-        [$entry] = $this->pull($this->github(readme: $this->fixture('README.md'), description: 'What it is.'));
+        [$entry] = $this->pull($this->github(readme: self::fixture('README.md'), description: 'What it is.'));
 
         $this->assertSame('pointer', $entry->title);
         $this->assertSame('What it is.', $entry->summary);
@@ -227,74 +286,85 @@ final class ShowcaseRepositoriesTest extends TestCase
         $this->assertNotSame([], $this->violations($entry));
     }
 
-    /** @return array<string, array{string}> */
+    /** @return array<string, array{array<string, string>}> */
     public static function invalidFiles(): array
     {
+        $settings = static fn (string $yaml): array => [['settings.yml' => "language: en\n{$yaml}\n"]];
+        $text = static fn (string $markdown): array => [['showcase.en.md' => $markdown]];
+
         return [
-            'no front matter' => ['Just text.'],
-            'broken yaml' => ["---\nclaim: [\n---\n"],
-            'a list on top' => ["---\n- claim\n---\n"],
-            'title not text' => ["---\nclaim: x\ntitle: [a]\n---\n"],
-            'unquoted colour' => ["---\nclaim: x\ncolor: #123456\n---\n"],
-            'colour not hex' => ["---\nclaim: x\ncolor: \"red; x: y\"\n---\n"],
-            'related not a list' => ["---\nclaim: x\nrelated: other\n---\n"],
-            'a path that climbs out' => ["---\nclaim: x\ncover: ../../secret.png\n---\n"],
-            'a cover over http' => ["---\nclaim: x\ncover: http://example.test/a.png\n---\n"],
-            'a fact written by hand' => ["---\nclaim: x\nstars: 999\n---\n"],
-            'discussions written by hand' => ["---\nclaim: x\ndiscussions: []\n---\n"],
-            'boards written by hand' => ["---\nclaim: x\nboards: []\n---\n"],
-            'docs written by hand' => ["---\nclaim: x\ndocs: []\n---\n"],
-            'an unknown milestone' => ["---\nclaim: x\nmilestone: v9\n---\n"],
-            'a widget without a name' => ["---\nclaim: x\ndemo: widget\n---\n"],
-            'a widget name not text' => ["---\nclaim: x\ndemo: widget\ndemo_widget: [a]\n---\n"],
+            'no front matter' => $text('Just text.'),
+            'broken yaml' => $text("---\nclaim: [\n---\n"),
+            'a list on top' => $text("---\n- claim\n---\n"),
+            'title not text' => $text("---\nclaim: x\ntitle: [a]\n---\n"),
+            'a shared value in a language' => $text("---\nclaim: x\nsince: 2022\n---\n"),
+            'a fact written in a language' => $text("---\nclaim: x\nstars: 999\n---\n"),
+            'an unknown key' => $text("---\nclaim: x\nnope: 1\n---\n"),
+            'broken settings' => $settings('related: ['),
+            'a language that is not text' => [['settings.yml' => 'language: [en]']],
+            'unquoted colour' => $settings('color: #123456'),
+            'colour not hex' => $settings('color: "red; x: y"'),
+            'related not a list' => $settings('related: other'),
+            'a path that climbs out' => $settings('cover: ../../secret.png'),
+            'a cover over http' => $settings('cover: http://example.test/a.png'),
+            'a text in the settings' => $settings('claim: x'),
+            'a fact written by hand' => $settings('stars: 999'),
+            'discussions written by hand' => $settings('discussions: []'),
+            'boards written by hand' => $settings('boards: []'),
+            'docs written by hand' => $settings('docs: []'),
+            'a curated field' => $settings('featured: true'),
+            'an unknown setting' => $settings('nope: 1'),
+            'an unknown milestone' => $settings('milestone: v9'),
+            'a widget without a name' => $settings('demo: widget'),
+            'a widget name not text' => $settings("demo: widget\ndemo_widget: [a]"),
         ];
     }
 
+    /** @param array<string, string> $change */
     #[DataProvider('invalidFiles')]
-    public function test_an_invalid_file_is_refused_reported_and_still_seen(string $file): void
+    public function test_an_invalid_file_is_refused_reported_and_still_seen(array $change): void
     {
         $logger = $this->logger();
-        $entries = $this->pull($this->github(showcase: $file), logger: $logger);
+        $entries = $this->pull($this->github(showcase: self::showcase($change)), logger: $logger);
 
-        $this->assertSame(['101'], array_column($entries, 'externalId'));
+        $this->assertSame('101', $entries[0]->externalId);
         $this->assertNotNull($entries[0]->refusal);
         $this->assertSame([], $this->violations($entries[0]));
-        $this->assertSame(['Showcase file refused'], $logger->messages);
+        $this->assertSame(['Showcase file refused'], array_unique($logger->messages));
     }
 
     public function test_a_refused_file_carries_the_reason_the_parser_gave(): void
     {
-        [$entry] = $this->pull($this->github(showcase: "---\nclaim: x\nstars: 999\n---\n"));
+        [$entry] = $this->pull($this->github(showcase: self::showcase(['settings.yml' => "language: en\nstars: 999\n"])));
 
-        $this->assertSame('these come from GitHub and cannot be written in the file: stars', $entry->refusal);
+        $this->assertSame('settings.yml cannot hold: stars', $entry->refusal);
         Conformance::checkEntries(ShowcaseRepositories::definition(), [Project::definition()], [$entry]);
         $this->addToAssertionCount(1);
     }
 
-    /** @return array<string, array{string}> */
+    /** @return array<string, array{array<string, string>}> */
     public static function filesTheContractRefuses(): array
     {
         return [
-            'no claim' => ["---\ntitle: x\n---\n"],
-            'an unknown key' => ["---\nclaim: x\nnope: 1\n---\n"],
-            'a curated field' => ["---\nclaim: x\nfeatured: true\n---\n"],
-            'a demo off the list' => ["---\nclaim: x\ndemo: hologram\n---\n"],
-            'a playground, now a widget' => ["---\nclaim: x\ndemo: playground\n---\n"],
-            'a claim too long' => ["---\nclaim: " . 'x' . str_repeat('y', 160) . "\n---\n"],
+            'no claim' => [['showcase.en.md' => "---\ntitle: x\n---\n"]],
+            'a claim too long' => [['showcase.en.md' => "---\nclaim: " . str_repeat('y', 161) . "\n---\n"]],
+            'a demo off the list' => [['settings.yml' => "language: en\ndemo: hologram\n"]],
         ];
     }
 
+    /** @param array<string, string> $change */
     #[DataProvider('filesTheContractRefuses')]
-    public function test_what_the_file_gets_wrong_for_the_type_is_left_to_the_contract(string $file): void
+    public function test_what_the_file_gets_wrong_for_the_type_is_left_to_the_contract(array $change): void
     {
-        [$entry] = $this->pull($this->github(showcase: $file));
+        [$entry] = $this->pull($this->github(showcase: self::showcase($change)));
 
+        $this->assertNull($entry->refusal);
         $this->assertNotSame([], $this->violations($entry));
     }
 
     public function test_a_broken_translation_does_not_touch_the_main_entry(): void
     {
-        [$english, $italian] = $this->pull($this->github(showcase: $this->fixture('showcase.md'), translation: 'not a showcase'));
+        [$english, $italian] = $this->pull($this->github(showcase: self::showcase(['showcase.it.md' => 'not a showcase'])));
 
         $this->assertSame([], $this->violations($english));
         $this->assertSame('101:it', $italian->externalId);
@@ -396,7 +466,7 @@ final class ShowcaseRepositoriesTest extends TestCase
 
     public function test_the_token_goes_only_to_the_api(): void
     {
-        $http = $this->github(showcase: $this->fixture('showcase.md'));
+        $http = $this->github(showcase: self::showcase());
         [$entry] = $this->pull($http);
 
         foreach ($http->sent as $request) {
@@ -410,7 +480,7 @@ final class ShowcaseRepositoriesTest extends TestCase
 
     public function test_files_are_asked_for_raw(): void
     {
-        $http = $this->github(showcase: $this->fixture('showcase.md'));
+        $http = $this->github(showcase: self::showcase());
         $this->pull($http);
 
         foreach ($http->sent as $request) {
@@ -422,25 +492,17 @@ final class ShowcaseRepositoriesTest extends TestCase
 
     public function test_the_fingerprint_follows_the_content(): void
     {
-        $fingerprint = fn (array $repository = [], ?string $showcase = null): ?string => $this->pull(
-            $this->github(showcase: $showcase ?? $this->fixture('showcase.md'), listed: [$this->repository($repository)]),
+        $fingerprint = fn (array $repository = [], array $showcase = []): ?string => $this->pull(
+            $this->github(showcase: self::showcase($showcase), listed: [$this->repository($repository)]),
         )[0]->fingerprint;
 
         $base = $fingerprint();
 
         $this->assertSame($base, $fingerprint());
         $this->assertNotSame($base, $fingerprint(['stargazers_count' => 8]));
-        $this->assertNotSame($base, $fingerprint(showcase: str_replace('Why it exists', 'Why it was made', $this->fixture('showcase.md'))));
+        $this->assertNotSame($base, $fingerprint(showcase: ['showcase.en.md' => str_replace('Why it exists', 'Why it was made', self::fixture('showcase.en.md'))]));
+        $this->assertNotSame($base, $fingerprint(showcase: ['settings.yml' => str_replace('2022', '2021', self::fixture('settings.yml'))]));
         $this->assertSame($base, $fingerprint(['pushed_at' => '2026-12-12T00:00:00Z']));
-    }
-
-    public function test_fetch_finds_one_entry_by_its_id(): void
-    {
-        $http = $this->github(showcase: $this->fixture('showcase.md'), translation: $this->fixture('showcase.it.md'));
-        $http->respond(self::API . '/repositories/101', new HttpResponse(200, (string) json_encode($this->repository())));
-
-        $this->assertSame('101', $this->fetch($http, '101')?->externalId);
-        $this->assertSame('101:it', $this->fetch($http, '101:it')?->externalId);
     }
 
     /** @return array<string, array{array<string, mixed>}> */
@@ -455,39 +517,14 @@ final class ShowcaseRepositoriesTest extends TestCase
 
     /** @param array<string, mixed> $change */
     #[DataProvider('repositoriesThatLeft')]
-    public function test_fetch_says_gone_for_a_repository_that_left(array $change): void
+    public function test_a_repository_that_left_is_not_listed(array $change): void
     {
-        $http = (new FakeHttpClient())->respond(self::API . '/repositories/101', new HttpResponse(200, (string) json_encode($this->repository($change))));
-
-        $this->assertNull($this->fetch($http, '101'));
-    }
-
-    public function test_fetch_says_gone_for_a_repository_that_no_longer_exists(): void
-    {
-        $http = (new FakeHttpClient())->respond(self::API . '/repositories/101', new HttpResponse(404, ''));
-
-        $this->assertNull($this->fetch($http, '101'));
-    }
-
-    public function test_fetch_says_gone_for_a_translation_that_no_longer_exists(): void
-    {
-        $http = $this->github(showcase: $this->fixture('showcase.md'));
-        $http->respond(self::API . '/repositories/101', new HttpResponse(200, (string) json_encode($this->repository())));
-
-        $this->assertNull($this->fetch($http, '101:it'));
-    }
-
-    public function test_fetch_says_gone_for_an_id_it_never_made_without_calling_github(): void
-    {
-        $http = new FakeHttpClient();
-
-        $this->assertNull($this->fetch($http, '../../user'));
-        $this->assertSame([], $http->sent);
+        $this->assertSame([], $this->pull($this->github(listed: [$this->repository($change)])));
     }
 
     public function test_a_failure_while_reading_a_repository_fails_the_run(): void
     {
-        $http = $this->github(showcase: $this->fixture('showcase.md'));
+        $http = $this->github(showcase: self::showcase());
         $http->respond(self::REPO . '/languages', new Unavailable('down'));
 
         $this->expectException(Unavailable::class);
@@ -717,22 +754,30 @@ final class ShowcaseRepositoriesTest extends TestCase
     /**
      * A GitHub with one repository, or the ones given, each answering with the same files.
      *
+     * @param array<string, string> $showcase the files of .github/showcase/, by name
      * @param list<array<string, mixed>>|null $listed
+     * @param list<string> $files the paths of the other files the tree has
      */
     private function github(
-        ?string $showcase = null,
-        ?string $translation = null,
+        array $showcase = [],
         ?string $readme = null,
         ?string $latest = 'v1.2',
         ?array $listed = null,
         ?string $description = 'A pointer.',
         HttpResponse|Closure|null $graph = null,
+        array $files = [],
     ): FakeHttpClient {
         $json = static fn (mixed $value): HttpResponse => new HttpResponse(200, (string) json_encode($value));
         $file = static fn (?string $text): HttpResponse => $text === null ? new HttpResponse(404, '') : new HttpResponse(200, $text);
         $ref = $latest ?? 'trunk';
 
-        return (new FakeHttpClient())
+        $http = new FakeHttpClient();
+        foreach ($showcase as $name => $text) {
+            $files[] = ".github/showcase/{$name}";
+            $http->respond(self::REPO . "/contents/.github/showcase/{$name}?ref={$ref}", $file($text));
+        }
+
+        return $http
             ->respond(self::LIST, $json($listed ?? [$this->repository(['description' => $description])]))
             ->respond(self::REPO . '/releases/latest', $latest === null ? new HttpResponse(404, '') : $json(['tag_name' => $latest]))
             ->respond(self::REPO . '/languages', new HttpResponse(200, '{"TypeScript":900,"CSS":100}'))
@@ -745,14 +790,12 @@ final class ShowcaseRepositoriesTest extends TestCase
                 ['title' => 'v1.0', 'description' => null, 'state' => 'open', 'open_issues' => 1, 'closed_issues' => 3, 'due_on' => null, 'html_url' => 'https://github.com/example/pointer/milestone/1'],
             ]))
             ->respond(self::REPO . "/readme?ref={$ref}", $file($readme))
-            ->respond(self::REPO . "/contents/.github/showcase.md?ref={$ref}", $file($showcase))
-            ->respond(self::REPO . "/contents/.github/showcase.it.md?ref={$ref}", $file($translation))
             ->respond(self::REPO . '/issues?state=all&milestone=*&per_page=100&page=1', $json([
                 ['number' => 5, 'title' => 'Fix it', 'html_url' => 'https://github.com/example/pointer/issues/5', 'state' => 'closed', 'milestone' => ['title' => 'v1.0']],
                 ['number' => 6, 'title' => 'Merged', 'html_url' => 'https://github.com/example/pointer/pull/6', 'state' => 'closed', 'milestone' => ['title' => 'v1.0'], 'pull_request' => ['merged_at' => '2026-03-01T00:00:00Z']],
                 ['number' => 7, 'title' => 'Dropped', 'html_url' => 'https://github.com/example/pointer/pull/7', 'state' => 'closed', 'milestone' => ['title' => 'v1.0'], 'pull_request' => ['merged_at' => null]],
             ]))
-            ->respond(self::REPO . "/git/trees/{$ref}?recursive=1", new HttpResponse(404, ''))
+            ->respond(self::REPO . "/git/trees/{$ref}?recursive=1", $files === [] ? new HttpResponse(404, '') : $json(['truncated' => false, 'tree' => array_map(static fn (string $path): array => ['path' => $path, 'type' => 'blob'], $files)]))
             ->respond(self::API . '/graphql', $graph ?? self::graph());
     }
 
@@ -784,11 +827,6 @@ final class ShowcaseRepositoriesTest extends TestCase
         return iterator_to_array((new ShowcaseRepositories())->pull($this->context($http, $account, $logger)), false);
     }
 
-    private function fetch(FakeHttpClient $http, string $externalId): ?ExternalEntry
-    {
-        return (new ShowcaseRepositories())->fetch($this->context($http), $externalId);
-    }
-
     private function context(FakeHttpClient $http, string $account = 'example', ?AbstractLogger $logger = null): StaticContext
     {
         return new StaticContext(
@@ -812,7 +850,24 @@ final class ShowcaseRepositoriesTest extends TestCase
         };
     }
 
-    private function fixture(string $name): string
+    /**
+     * A folder with English as the original.
+     *
+     * @param array<int|string, string|null> $change a name = its fixture; name => text; name => null = without it
+     * @return array<string, string>
+     */
+    private static function showcase(array $change = []): array
+    {
+        $files = [];
+        foreach (['settings.yml', 'showcase.en.md', ...$change] as $name => $text) {
+            [$name, $text] = is_int($name) ? [$text, self::fixture($text)] : [$name, $text];
+            $files[$name] = $text;
+        }
+
+        return array_filter($files, static fn (?string $text): bool => $text !== null);
+    }
+
+    private static function fixture(string $name): string
     {
         return (string) file_get_contents(__DIR__ . "/fixtures/{$name}");
     }
