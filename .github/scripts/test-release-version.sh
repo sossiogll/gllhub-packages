@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# release-version.sh on a history made here, with a gh that answers from files. Usage: test-release-version.sh
+set -euo pipefail
+script=$(cd "$(dirname "$0")" && pwd)/release-version.sh
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 PRS="$work/prs" PATH="$work/bin:$PATH"
+mkdir "$work/bin" "$PRS"
+# shellcheck disable=SC2016 # expanded when it runs, not here
+printf '#!/bin/sh\ncat "$PRS/$3"\n' > "$work/bin/gh"; chmod +x "$work/bin/gh"
+git init --quiet "$work/all"; cd "$work/all"; git config user.name x; git config user.email x@example.test
+
+# merge <number> <kind> [base] [body]
+merge() {
+  jq -n --argjson number "$1" --arg kind "$2" --arg base "${3:-dev}" --arg body "${4:-}" \
+    '{number: $number, title: "Change \($number)", url: "https://example.test/\($number)", labels: [{name: "other"}, {name: $kind}], body: $body, baseRefName: $base}' > "$PRS/$1"
+  git commit --quiet --allow-empty -m "Merge pull request #$1 from x/y"
+}
+check() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: «$2» is not «$3»"; exit 1; fi; }
+version() { "$script" "$work/notes"; }
+
+merge 1 chore;                    check "the first release is 1.0.0" "$(version)" 1.0.0
+git tag v1.0.0;                   check "nothing new, no release" "$(version)" ""
+merge 2 chore;                    check "a chore alone, no release" "$(version)" ""
+merge 3 fix;                      check "a fix" "$(version)" 1.0.1
+merge 4 feature;                  check "a feature wins over a fix" "$(version)" 1.1.0
+merge 5 breaking dev $'What\n\n## Upgrade notes\n\n<!-- hint -->\nDo this.\n\n## Checked\n\nAll.'
+check "a breaking change wins over all" "$(version)" 2.0.0
+check "the notes carry what to do, and only that" "$(sed -n '/^## Upgrade/,/^## Features/p' "$work/notes" | grep -v '^$' | tr '\n' '|')" \
+  "## Upgrade notes|### Change 5 ([#5](https://example.test/5))|Do this.|## Features|"
+git tag v9.0.0; git tag v10.0.0;  merge 6 fix; check "10 comes after 9" "$(version)" 10.0.1
+git tag v10.0.1; merge 7 breaking main; check "the merge into main is not a change" "$(version)" ""
