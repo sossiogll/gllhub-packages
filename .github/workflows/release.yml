@@ -1,0 +1,134 @@
+name: release
+
+# A merge into main is a release, as for gllHub: the labels of the pull requests merged into dev since the last one give the
+# version. All the packages are published at it, each in the repository Packagist reads. Chores alone: no release.
+# On the pull request from dev to main it only says the version, and whether the packages can be installed together at it.
+# If a package fails, run the failed jobs again: those already published stay as they are.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency: release-${{ github.ref }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.compute.outputs.version }}
+      packages: ${{ steps.packages.outputs.list }}
+    defaults:
+      run:
+        working-directory: gllhub-packages
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: gllhub-packages
+          fetch-depth: 0 # the tags, and the history since the last one
+      - id: compute
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(.github/scripts/release-version.sh "$RUNNER_TEMP/notes.md")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Release::${version:-none, only chores}"
+          { echo "# ${version:-No release}"; echo; cat "$RUNNER_TEMP/notes.md"; } >> "$GITHUB_STEP_SUMMARY"
+      # The packages have to fit the gllHub that people have, not the one being written.
+      - if: steps.compute.outputs.version != ''
+        uses: actions/checkout@v4
+        with:
+          repository: sossiogll/gll-hub
+          ref: main
+          path: gll-hub
+      - if: steps.compute.outputs.version != ''
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+      - if: steps.compute.outputs.version != ''
+        run: .github/scripts/check-release.sh "$VERSION" ../gll-hub/contracts
+        env:
+          VERSION: ${{ steps.compute.outputs.version }}
+      # Every folder with a composer.json. acme/films goes to <owner>/acme-films, with the key in the secret KEY_FILMS.
+      - id: packages
+        run: |
+          jq -nc '[inputs | (input_filename | split("/")[-2]) as $folder
+            | {folder: $folder, repository: (.name | sub("/"; "-")), secret: ("KEY_" + ($folder | ascii_upcase | gsub("-"; "_")))}]' ./*/composer.json \
+            | sed 's/^/list=/' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && steps.compute.outputs.version != ''
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes.md
+
+  tests:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/ci.yml
+
+  # Before publishing: if a package fails and nobody runs it again, the next release has a number of its own.
+  tag:
+    needs: [version, tests]
+    if: github.event_name == 'push' && needs.version.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: git push origin "HEAD:refs/tags/v$VERSION"
+
+  publish:
+    needs: [version, tag]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Its secrets are given only to runs from main.
+    environment: release
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.version.outputs.packages) }}
+    name: publish ${{ matrix.package.folder }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          FOLDER: ${{ matrix.package.folder }}
+          REPOSITORY: ${{ github.repository_owner }}/${{ matrix.package.repository }}
+          SECRET: ${{ matrix.package.secret }}
+          KEY: ${{ secrets[matrix.package.secret] }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::The secret $SECRET of the environment 'release' is missing."; exit 1; }
+          eval "$(ssh-agent -s)" > /dev/null
+          ssh-add -q - <<< "$KEY"
+          mkdir -p ~/.ssh
+          curl -fsS https://api.github.com/meta | jq -r '.ssh_keys[] | "github.com " + .' >> ~/.ssh/known_hosts
+          .github/scripts/release-package.sh "$FOLDER" "$VERSION" "git@github.com:$REPOSITORY.git"
+
+  notes:
+    needs: [version, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$VERSION" --notes-file notes.md

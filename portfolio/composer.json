@@ -3,9 +3,13 @@
     "description": "Content types for a personal portfolio on gllHub: project, idea, article, page, resume.",
     "type": "gllhub-package",
     "license": "MIT",
+    "support": {
+        "issues": "https://github.com/sossiogll/gllhub-packages/issues",
+        "source": "https://github.com/sossiogll/gllhub-packages/tree/main/portfolio"
+    },
     "require": {
         "php": "^8.4",
-        "gllhub/contracts": "^1.0"
+        "gllhub/contracts": "^1.2"
     },
     "require-dev": {
         "phpunit/phpunit": "^11.0"
@@ -25,8 +29,7 @@
             "package": "Gll\\Hub\\Portfolio\\PortfolioPackage"
         },
         "branch-alias": {
-            "dev-main": "0.1.x-dev",
-            "dev-master": "0.1.x-dev"
+            "dev-main": "1.x-dev"
         }
     }
 }

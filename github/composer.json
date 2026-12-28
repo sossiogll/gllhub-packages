@@ -3,11 +3,15 @@
     "description": "Brings an account's showcase repositories into gllHub as projects.",
     "type": "gllhub-package",
     "license": "MIT",
+    "support": {
+        "issues": "https://github.com/sossiogll/gllhub-packages/issues",
+        "source": "https://github.com/sossiogll/gllhub-packages/tree/main/github"
+    },
     "require": {
         "php": "^8.4",
         "ext-mbstring": "*",
-        "gllhub/contracts": "^1.0",
-        "gllhub/portfolio": "^0.1",
+        "gllhub/contracts": "^1.3",
+        "gllhub/portfolio": "^1.0",
         "symfony/yaml": "^7.0 || ^8.0"
     },
     "require-dev": {
@@ -28,8 +32,7 @@
             "package": "Gll\\Hub\\Github\\GithubPackage"
         },
         "branch-alias": {
-            "dev-main": "0.1.x-dev",
-            "dev-master": "0.1.x-dev"
+            "dev-main": "1.x-dev"
         }
     }
 }

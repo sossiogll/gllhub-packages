@@ -35,6 +35,8 @@ account's content.
 
 ## Working on this repository
 
+Branch from `dev` and open the pull request there, with one release label (see "Releasing" in [`README.md`](README.md)).
+
 Clone it next to the core, in any folder, so the workspace finds the contract:
 
 ```
