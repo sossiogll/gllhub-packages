@@ -1,7 +1,7 @@
 {
     "name": "gllhub/portfolio",
     "description": "Content types for a personal portfolio on gllHub: project, idea, article, page, resume.",
-    "type": "library",
+    "type": "gllhub-package",
     "license": "MIT",
     "require": {
         "php": "^8.4",
@@ -23,6 +23,10 @@
     "extra": {
         "gllhub": {
             "package": "Gll\\Hub\\Portfolio\\PortfolioPackage"
+        },
+        "branch-alias": {
+            "dev-main": "0.1.x-dev",
+            "dev-master": "0.1.x-dev"
         }
     }
 }
