@@ -1,7 +1,7 @@
 {
     "name": "gllhub/github",
     "description": "Brings an account's showcase repositories into gllHub as projects.",
-    "type": "library",
+    "type": "gllhub-package",
     "license": "MIT",
     "require": {
         "php": "^8.4",
@@ -26,6 +26,10 @@
     "extra": {
         "gllhub": {
             "package": "Gll\\Hub\\Github\\GithubPackage"
+        },
+        "branch-alias": {
+            "dev-main": "0.1.x-dev",
+            "dev-master": "0.1.x-dev"
         }
     }
 }

@@ -1,7 +1,7 @@
 {
     "name": "gllhub/medium",
     "description": "Brings a Medium author's articles into gllHub, from their RSS feed.",
-    "type": "library",
+    "type": "gllhub-package",
     "license": "MIT",
     "require": {
         "php": "^8.4",
@@ -27,6 +27,10 @@
     "extra": {
         "gllhub": {
             "package": "Gll\\Hub\\Medium\\MediumPackage"
+        },
+        "branch-alias": {
+            "dev-main": "0.1.x-dev",
+            "dev-master": "0.1.x-dev"
         }
     }
 }
