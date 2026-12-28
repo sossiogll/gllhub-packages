@@ -36,7 +36,14 @@ check "with its files" "$(public show v0.2.0:src/a.php)" three
 release 0.3.0; check "an unchanged package gets the version too" "$(public rev-parse 'v0.3.0^{tree}')" "$(public rev-parse 'v0.2.0^{tree}')"
 
 if "$script" films/src/a.php 1.0.0 "$work/public" 2> /dev/null; then echo "FAIL a file is not a folder"; exit 1; fi
+main=$(public rev-parse main)
+commit four; release 0.2.1
+check "one that comes late gets its tag" "$(public show v0.2.1:src/a.php)" four
+check "after the version before it" "$(public rev-parse v0.2.1^)" "$(public rev-parse 'v0.2.0^{commit}')"
+check "and main stays on the newest" "$(public rev-parse main)" "$main"
+release 0.10.0; check "0.10 is newer than 0.3" "$(public rev-parse main^)" "$main"
+
 for wrong in 1 v1.0.0 1.0.0-beta 01.0.0 "1.0.0;id"; do refused "«$wrong» is not a version" "$wrong" "has to be X.Y.Z"; done
 if "$script" nothing 1.0.0 "$work/public" 2> /dev/null; then echo "FAIL a folder that is not there"; exit 1; fi
 if "$script" films 1.0.0 "$work/nowhere" 2> /dev/null; then echo "FAIL a repository that does not answer"; exit 1; fi
-check "nothing else was published" "$(public tag | tr '\n' ' ')" "v0.1.0 v0.2.0 v0.3.0 "
+check "nothing else was published" "$(public tag | tr '\n' ' ')" "v0.1.0 v0.10.0 v0.2.0 v0.2.1 v0.3.0 "

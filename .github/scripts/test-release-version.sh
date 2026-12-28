@@ -23,9 +23,9 @@ git tag v1.0.0;                   check "nothing new, no release" "$(version)" "
 merge 2 chore;                    check "a chore alone, no release" "$(version)" ""
 merge 3 fix;                      check "a fix" "$(version)" 1.0.1
 merge 4 feature;                  check "a feature wins over a fix" "$(version)" 1.1.0
-merge 5 breaking dev $'What\n\n## Upgrade notes\n\n<!-- hint -->\nDo this.\n\n## Checked\n\nAll.'
+merge 5 breaking dev $'What\n\n## Upgrade notes\n\n<!-- hint -->\n### First\n\nDo this.\n\n```sh\n# a comment\nrun\n```\n\n### Then\n\nAnd this.\n\n## Checked\n\nAll.'
 check "a breaking change wins over all" "$(version)" 2.0.0
 check "the notes carry what to do, and only that" "$(sed -n '/^## Upgrade/,/^## Features/p' "$work/notes" | grep -v '^$' | tr '\n' '|')" \
-  "## Upgrade notes|### Change 5 ([#5](https://example.test/5))|Do this.|## Features|"
+  "## Upgrade notes|### Change 5 ([#5](https://example.test/5))|### First|Do this.|\`\`\`sh|# a comment|run|\`\`\`|### Then|And this.|## Features|"
 git tag v9.0.0; git tag v10.0.0;  merge 6 fix; check "10 comes after 9" "$(version)" 10.0.1
 git tag v10.0.1; merge 7 breaking main; check "the merge into main is not a change" "$(version)" ""
