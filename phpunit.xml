@@ -4,6 +4,9 @@
          bootstrap="vendor/autoload.php"
          colors="true">
     <testsuites>
+        <testsuite name="all packages">
+            <directory>tests</directory>
+        </testsuite>
         <testsuite name="portfolio">
             <directory>portfolio/tests</directory>
         </testsuite>
